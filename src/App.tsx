@@ -451,8 +451,9 @@ function App() {
         sumSquares += buffer[i] * buffer[i]
         const absSample = Math.abs(buffer[i])
         const isAboveNoise = absSample > ONSET_NOISE_FLOOR
-        const risingEdge = isAboveNoise && absSample > ONSET_THRESHOLD && !lastSampleAboveRef.current
-        lastSampleAboveRef.current = isAboveNoise
+        const isAboveThreshold = absSample > ONSET_THRESHOLD
+        const risingEdge = isAboveNoise && isAboveThreshold && !lastSampleAboveRef.current
+        lastSampleAboveRef.current = isAboveThreshold
 
         if (
           risingEdge &&
