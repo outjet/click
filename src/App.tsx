@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 
 type PracticeModeKey = 'on' | 'behind' | 'ahead'
+type PlaybackSource = 'click' | 'groove'
 
 type HitClassification = 'early' | 'on-time' | 'late'
 
@@ -45,6 +46,7 @@ function App() {
   const [bpm, setBpm] = useState(90)
   const [isRunning, setIsRunning] = useState(false)
   const [practiceMode, setPracticeMode] = useState<PracticeModeKey>('on')
+  const [playbackSource, setPlaybackSource] = useState<PlaybackSource>('click')
   const [inputLevel, setInputLevel] = useState(0)
   const [noteResults, setNoteResults] = useState<NoteResult[]>([])
   const [lastOffset, setLastOffset] = useState<number | null>(null)
@@ -56,6 +58,8 @@ function App() {
   const [pendingCalibrationStart, setPendingCalibrationStart] = useState(false)
   const [selectedGrooveId, setSelectedGrooveId] = useState('pocket-funk')
   const [isGrooveLooping, setIsGrooveLooping] = useState(false)
+  const [grooveProgress, setGrooveProgress] = useState(0)
+  const [grooveCountdown, setGrooveCountdown] = useState(0)
 
   const audioContextRef = useRef<AudioContext | null>(null)
   const analyserRef = useRef<AnalyserNode | null>(null)
@@ -72,6 +76,8 @@ function App() {
   const meterFrameRef = useRef<number | undefined>(undefined)
   const grooveSchedulerRef = useRef<number | undefined>(undefined)
   const nextGrooveTimeRef = useRef(0)
+  const grooveLoopStartRef = useRef(0)
+  const grooveVisualFrameRef = useRef<number | undefined>(undefined)
 
   const grooves: Groove[] = useMemo(
     () => [
@@ -265,15 +271,18 @@ function App() {
   const scheduleBeats = useCallback(() => {
     const context = audioContextRef.current
     if (!context) return
+    const shouldClick = playbackSource === 'click' || isCalibrating
     while (nextNoteTimeRef.current < context.currentTime + METRONOME_LOOKAHEAD) {
       const scheduledTime = nextNoteTimeRef.current
       const isAccent = beatCounterRef.current % 4 === 0
-      playClick(scheduledTime, isAccent)
+      if (shouldClick) {
+        playClick(scheduledTime, isAccent)
+      }
       scheduledBeatsRef.current = [...scheduledBeatsRef.current.slice(-32), scheduledTime]
       beatCounterRef.current += 1
       nextNoteTimeRef.current += beatInterval
     }
-  }, [beatInterval, playClick])
+  }, [beatInterval, isCalibrating, playbackSource, playClick])
 
   const grooveLengthBeats = useMemo(() => {
     if (!selectedGroove) return 0
@@ -298,13 +307,17 @@ function App() {
     }
   }, [beatInterval, grooveLengthBeats, noteFrequency, playGrooveNote, selectedGroove])
 
-  const startMetronome = useCallback(async () => {
+  const startClock = useCallback(async () => {
     await requestMicrophone()
     const context = createAudioContext()
     await context.resume()
     beatCounterRef.current = 0
+    scheduledBeatsRef.current = []
     nextNoteTimeRef.current = context.currentTime + 0.1
     scheduleBeats()
+    if (schedulerIdRef.current) {
+      window.clearInterval(schedulerIdRef.current)
+    }
     schedulerIdRef.current = window.setInterval(scheduleBeats, METRONOME_TICK_INTERVAL)
     setIsRunning(true)
   }, [createAudioContext, requestMicrophone, scheduleBeats])
@@ -312,47 +325,61 @@ function App() {
   const stopGrooveLoop = useCallback(() => {
     if (grooveSchedulerRef.current) {
       window.clearInterval(grooveSchedulerRef.current)
+      grooveSchedulerRef.current = undefined
     }
+    if (grooveVisualFrameRef.current) {
+      cancelAnimationFrame(grooveVisualFrameRef.current)
+      grooveVisualFrameRef.current = undefined
+    }
+    setGrooveProgress(0)
+    setGrooveCountdown(0)
     setIsGrooveLooping(false)
   }, [])
+
+  const startMetronome = useCallback(async () => {
+    stopGrooveLoop()
+    setPlaybackSource('click')
+    await startClock()
+  }, [startClock, stopGrooveLoop])
 
   const startGrooveLoop = useCallback(async () => {
     if (!selectedGroove) return
     if (isGrooveLooping) stopGrooveLoop()
-    await requestMicrophone()
-    const context = createAudioContext()
-    await context.resume()
-    if (!isRunning) {
-      await startMetronome()
-    }
-    nextGrooveTimeRef.current = context.currentTime + 0.1
+    setPlaybackSource('groove')
+    await startClock()
+    const context = audioContextRef.current
+    if (!context) return
+    const startTime = context.currentTime + 0.1
+    nextGrooveTimeRef.current = startTime
+    grooveLoopStartRef.current = startTime
     scheduleGroove()
     grooveSchedulerRef.current = window.setInterval(scheduleGroove, METRONOME_TICK_INTERVAL)
     setIsGrooveLooping(true)
-  }, [
-    createAudioContext,
-    isGrooveLooping,
-    isRunning,
-    requestMicrophone,
-    scheduleGroove,
-    selectedGroove,
-    startMetronome,
-    stopGrooveLoop,
-  ])
+  }, [audioContextRef, isGrooveLooping, scheduleGroove, selectedGroove, startClock, stopGrooveLoop])
+
+  const handleStart = useCallback(async () => {
+    if (playbackSource === 'groove') {
+      await startGrooveLoop()
+    } else {
+      await startMetronome()
+    }
+  }, [playbackSource, startGrooveLoop, startMetronome])
 
   const stopMetronome = useCallback(() => {
+    stopGrooveLoop()
     if (schedulerIdRef.current) {
       window.clearInterval(schedulerIdRef.current)
+      schedulerIdRef.current = undefined
     }
+    scheduledBeatsRef.current = []
+    beatCounterRef.current = 0
+    nextNoteTimeRef.current = audioContextRef.current?.currentTime ?? 0
     setIsRunning(false)
     setIsCalibrating(false)
     setCalibrationCount(0)
     setCalibrationSum(0)
-    if (grooveSchedulerRef.current) {
-      window.clearInterval(grooveSchedulerRef.current)
-    }
-    setIsGrooveLooping(false)
-  }, [])
+    setPendingCalibrationStart(false)
+  }, [stopGrooveLoop])
 
   const resetSession = useCallback(() => {
     setNoteResults([])
@@ -365,6 +392,7 @@ function App() {
   const startCalibration = useCallback(() => {
     stopMetronome()
     resetSession()
+    setPlaybackSource('click')
     setCalibrationOffset(0)
     setIsCalibrating(true)
     setCalibrationCount(0)
@@ -493,6 +521,27 @@ function App() {
   }, [isRunning, scheduleBeats])
 
   useEffect(() => {
+    if (!isGrooveLooping || grooveLengthBeats === 0) return
+    const context = audioContextRef.current
+    if (!context) return
+    const loopDuration = grooveLengthBeats * beatInterval
+
+    const tick = () => {
+      const now = context.currentTime
+      const elapsed = Math.max(0, now - grooveLoopStartRef.current)
+      const wrapped = ((elapsed % loopDuration) + loopDuration) % loopDuration
+      setGrooveProgress(wrapped / loopDuration)
+      setGrooveCountdown(loopDuration - wrapped)
+      grooveVisualFrameRef.current = requestAnimationFrame(tick)
+    }
+
+    grooveVisualFrameRef.current = requestAnimationFrame(tick)
+    return () => {
+      if (grooveVisualFrameRef.current) cancelAnimationFrame(grooveVisualFrameRef.current)
+    }
+  }, [beatInterval, grooveLengthBeats, isGrooveLooping])
+
+  useEffect(() => {
     return () => {
       if (grooveSchedulerRef.current) window.clearInterval(grooveSchedulerRef.current)
     }
@@ -519,6 +568,8 @@ function App() {
     const target = practiceModes[practiceMode].targetOffset
     return { min: target - TOLERANCE_MS, max: target + TOLERANCE_MS }
   }, [practiceMode])
+
+  const isTransportActive = isRunning || isGrooveLooping
 
   return (
     <div className="page">
@@ -549,7 +600,7 @@ function App() {
 
       <main className="grid">
         <section className="panel controls">
-          <h2>Metronome</h2>
+          <h2>Transport</h2>
           <label className="control">
             <span>BPM</span>
             <div className="bpm-control">
@@ -570,14 +621,41 @@ function App() {
               />
             </div>
           </label>
-          <div className="button-row">
-            {isRunning ? (
-              <button className="ghost" onClick={stopMetronome}>
-                Stop
+          <div className="playback-card">
+            <div className="playback-header">
+              <p className="label">What to hear</p>
+              <p className="description">Pick between a simple click or the selected groove.</p>
+            </div>
+            <div className="pill-row">
+              <button
+                className={`pill ${playbackSource === 'click' ? 'active' : ''}`}
+                onClick={() => {
+                  setPlaybackSource('click')
+                  stopGrooveLoop()
+                }}
+              >
+                Metronome click
               </button>
-            ) : (
-              <button onClick={startMetronome}>Start</button>
-            )}
+              <button
+                className={`pill ${playbackSource === 'groove' ? 'active' : ''}`}
+                onClick={() => setPlaybackSource('groove')}
+              >
+                Groove loop
+              </button>
+            </div>
+            <p className="hint compact">
+              {playbackSource === 'groove'
+                ? 'Groove playback keeps the beat grid muted so you can sit inside the line.'
+                : 'Use the accented click when you want a clean reference without extra notes.'}
+            </p>
+          </div>
+          <div className="button-row">
+            <button onClick={handleStart}>
+              {playbackSource === 'groove' ? 'Start groove' : 'Start click'}
+            </button>
+            <button className="ghost stop" onClick={stopMetronome} disabled={!isTransportActive}>
+              Stop all sound
+            </button>
             <button className="ghost" onClick={resetSession}>
               Reset session
             </button>
@@ -624,6 +702,40 @@ function App() {
             <p className="hint">
               {selectedGroove.bars} bars • suggested {selectedGroove.bpm} BPM • repeats automatically
             </p>
+            {grooveLengthBeats > 0 && (
+              <div className="groove-visual" aria-label="groove timeline">
+                <div className="groove-track">
+                  <div className="groove-progress" style={{ width: `${grooveProgress * 100}%` }} />
+                  <div className="groove-note-layer">
+                    {selectedGroove.notes.map((note, idx) => {
+                      const startPercent = (note.startBeat / grooveLengthBeats) * 100
+                      const widthPercent = (Math.max(note.durationBeats, 0.25) / grooveLengthBeats) * 100
+                      return (
+                        <div
+                          key={`${note.note}-${idx}`}
+                          className="groove-block"
+                          style={{ left: `${startPercent}%`, width: `${widthPercent}%` }}
+                          title={`${note.note} for ${note.durationBeats.toFixed(2)} beats`}
+                        >
+                          {note.note}
+                        </div>
+                      )
+                    })}
+                  </div>
+                  <div className="groove-ticks" aria-hidden>
+                    {Array.from({ length: grooveLengthBeats + 1 }, (_, idx) => (
+                      <span key={idx} style={{ left: `${(idx / grooveLengthBeats) * 100}%` }}>
+                        {idx + 1}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="groove-countdown-row">
+                  <span>Loop length: {grooveLengthBeats} beats</span>
+                  <span>Next downbeat in {grooveCountdown.toFixed(1)}s</span>
+                </div>
+              </div>
+            )}
             <div className="button-row">
               {isGrooveLooping ? (
                 <button className="ghost" onClick={stopGrooveLoop}>
