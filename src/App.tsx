@@ -49,6 +49,7 @@ function App() {
   const scheduledBeatsRef = useRef<number[]>([])
   const envelopeRef = useRef(0)
   const lastOnsetTimeRef = useRef(0)
+  const lastSampleAboveRef = useRef(false)
   const meterFrameRef = useRef<number | undefined>(undefined)
 
   const beatInterval = useMemo(() => 60 / bpm, [bpm])
@@ -217,26 +218,37 @@ function App() {
     if (!analyser || !context) return
 
     const buffer = new Float32Array(analyser.fftSize)
+    const sampleTime = 1 / context.sampleRate
+    const bufferDuration = buffer.length * sampleTime
 
     const meterLoop = () => {
       analyser.getFloatTimeDomainData(buffer)
       let sumSquares = 0
+      let onsetTime: number | null = null
+      const now = context.currentTime
       for (let i = 0; i < buffer.length; i += 1) {
         sumSquares += buffer[i] * buffer[i]
+        const absSample = Math.abs(buffer[i])
+        const isAboveNoise = absSample > ONSET_NOISE_FLOOR
+        const risingEdge = isAboveNoise && absSample > ONSET_THRESHOLD && !lastSampleAboveRef.current
+        lastSampleAboveRef.current = isAboveNoise
+
+        if (
+          risingEdge &&
+          now - bufferDuration + i * sampleTime - lastOnsetTimeRef.current > ONSET_MIN_GAP
+        ) {
+          onsetTime = now - bufferDuration + i * sampleTime
+          break
+        }
       }
       const rms = Math.sqrt(sumSquares / buffer.length)
       setInputLevel(rms)
 
       const envelope = (envelopeRef.current = envelopeRef.current * 0.92 + rms * 0.08)
       const delta = rms - envelope
-      const now = context.currentTime
-      if (
-        rms > ONSET_NOISE_FLOOR &&
-        delta > ONSET_THRESHOLD &&
-        now - lastOnsetTimeRef.current > ONSET_MIN_GAP
-      ) {
-        lastOnsetTimeRef.current = now
-        recordOnset(now)
+      if (onsetTime && delta > 0) {
+        lastOnsetTimeRef.current = onsetTime
+        recordOnset(onsetTime)
       }
 
       meterFrameRef.current = requestAnimationFrame(meterLoop)
