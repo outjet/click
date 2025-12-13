@@ -1,3 +1,4 @@
+import { motion, AnimatePresence } from 'framer-motion'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 
@@ -705,22 +706,34 @@ function App() {
             {grooveLengthBeats > 0 && (
               <div className="groove-visual" aria-label="groove timeline">
                 <div className="groove-track">
-                  <div className="groove-progress" style={{ width: `${grooveProgress * 100}%` }} />
-                  <div className="groove-note-layer">
-                    {selectedGroove.notes.map((note, idx) => {
-                      const startPercent = (note.startBeat / grooveLengthBeats) * 100
-                      const widthPercent = (Math.max(note.durationBeats, 0.25) / grooveLengthBeats) * 100
-                      return (
-                        <div
-                          key={`${note.note}-${idx}`}
-                          className="groove-block"
-                          style={{ left: `${startPercent}%`, width: `${widthPercent}%` }}
-                          title={`${note.note} for ${note.durationBeats.toFixed(2)} beats`}
-                        >
-                          {note.note}
-                        </div>
-                      )
-                    })}
+                  <motion.div
+                    className="groove-progress"
+                    aria-hidden
+                    animate={{ width: `${grooveProgress * 100}%` }}
+                    transition={{ ease: 'linear', duration: 0.08 }}
+                  />
+                  <div className="groove-note-layer" aria-hidden>
+                    <AnimatePresence>
+                      {selectedGroove.notes.map((note, idx) => {
+                        const startPercent = (note.startBeat / grooveLengthBeats) * 100
+                        const widthPercent = (Math.max(note.durationBeats, 0.25) / grooveLengthBeats) * 100
+                        return (
+                          <motion.div
+                            key={`${note.note}-${idx}`}
+                            className="groove-block"
+                            style={{ left: `${startPercent}%`, width: `${widthPercent}%` }}
+                            title={`${note.note} for ${note.durationBeats.toFixed(2)} beats`}
+                            initial={{ opacity: 0, y: 10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -10 }}
+                            transition={{ duration: 0.12, delay: idx * 0.01 }}
+                          >
+                            <span>{note.note}</span>
+                            <small>{note.durationBeats.toFixed(2)}b</small>
+                          </motion.div>
+                        )
+                      })}
+                    </AnimatePresence>
                   </div>
                   <div className="groove-ticks" aria-hidden>
                     {Array.from({ length: grooveLengthBeats + 1 }, (_, idx) => (

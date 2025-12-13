@@ -200,36 +200,62 @@ button.ghost {
   font-size: 0.9rem;
 }
 
+
+.groove-card {
+  margin-top: 1rem;
+  background: linear-gradient(160deg, rgba(19, 38, 64, 0.7), rgba(12, 21, 39, 0.8));
+  border: 1px solid rgba(123, 179, 255, 0.22);
+  border-radius: 16px;
+  padding: 1.1rem;
+  box-shadow: 0 12px 40px rgba(5, 12, 30, 0.55);
+}
+
+.groove-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.groove-header button {
+  white-space: nowrap;
+}
+
 .groove-visual {
   margin: 1rem 0 0.75rem;
-  background: radial-gradient(circle at 15% 30%, rgba(90, 225, 255, 0.1), rgba(255, 255, 255, 0.02));
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 12px;
-  padding: 0.75rem;
+  background: radial-gradient(circle at 20% 40%, rgba(90, 225, 255, 0.12), rgba(255, 255, 255, 0.02));
+  border: 1px solid rgba(123, 179, 255, 0.18);
+  border-radius: 14px;
+  padding: 0.85rem;
   position: relative;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .groove-track {
   position: relative;
   height: 84px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02)),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.05) 1px, transparent 1px, transparent 8%);
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(3px);
 }
 
 .groove-progress {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgba(90, 225, 255, 0.15), rgba(95, 139, 255, 0.25));
+  background: linear-gradient(90deg, rgba(90, 225, 255, 0.16), rgba(95, 139, 255, 0.26));
   transform-origin: left;
-  transition: width 80ms linear;
+  filter: drop-shadow(0 0 20px rgba(90, 225, 255, 0.2));
 }
 
 .groove-note-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  display: flex;
 }
 
 .groove-block {
@@ -238,13 +264,22 @@ button.ghost {
   height: 48px;
   display: flex;
   align-items: center;
-  justify-content: center;
-  background: rgba(3, 7, 18, 0.55);
-  border: 1px solid rgba(90, 225, 255, 0.6);
+  justify-content: space-between;
+  padding: 0.35rem 0.55rem;
+  gap: 0.35rem;
+  background: rgba(8, 14, 26, 0.7);
+  border: 1px solid rgba(90, 225, 255, 0.5);
   color: #d7e3ff;
   border-radius: 8px;
   font-weight: 700;
-  box-shadow: 0 8px 30px rgba(90, 225, 255, 0.22);
+  box-shadow: 0 10px 30px rgba(90, 225, 255, 0.22);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6);
+}
+
+.groove-block small {
+  font-size: 0.75rem;
+  color: #9bd6ff;
+  letter-spacing: 0.02em;
 }
 
 .groove-ticks {
@@ -270,6 +305,34 @@ button.ghost {
   color: #b8c6de;
   font-size: 0.95rem;
   gap: 0.75rem;
+}
+
+.groove-pattern {
+  margin-top: 0.85rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.groove-note {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.6rem 0.75rem;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 10px;
+  color: #d7e3ff;
+}
+
+.groove-note .beat {
+  font-weight: 700;
+  color: #9bd6ff;
+}
+
+.groove-note .duration {
+  color: #9cb1d1;
+  font-size: 0.95rem;
 }
 
 .meter-label {
